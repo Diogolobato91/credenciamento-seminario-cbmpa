@@ -133,6 +133,54 @@ function Index() {
       setCheckin(att, true);
     }
   }
+  function handleDownloadPdf() {
+    const sorted = [...attendees].sort((a, b) => a.name.localeCompare(b.name, "pt"));
+    const presentes = sorted.filter((a) => a.checked_in);
+    const ausentes = sorted.filter((a) => !a.checked_in);
+
+    const doc = new jsPDF();
+    const now = new Date();
+    const dateStr = now.toLocaleString("pt-BR");
+
+    doc.setFontSize(16);
+    doc.text("Credenciamento DGSCI - Relatório", 14, 16);
+    doc.setFontSize(10);
+    doc.text(`Gerado em: ${dateStr}`, 14, 23);
+    doc.text(
+      `Total: ${attendees.length}  |  Presentes: ${presentes.length}  |  Ausentes: ${ausentes.length}`,
+      14,
+      29,
+    );
+
+    autoTable(doc, {
+      startY: 35,
+      head: [[`Presentes (${presentes.length})`, "Horário do Check-in"]],
+      body: presentes.map((a) => [
+        a.name,
+        a.checked_in_at
+          ? new Date(a.checked_in_at).toLocaleString("pt-BR", {
+              day: "2-digit",
+              month: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : "—",
+      ]),
+      headStyles: { fillColor: [22, 163, 74] },
+      styles: { fontSize: 9 },
+    });
+
+    autoTable(doc, {
+      head: [[`Ausentes (${ausentes.length})`]],
+      body: ausentes.map((a) => [a.name]),
+      headStyles: { fillColor: [120, 120, 120] },
+      styles: { fontSize: 9 },
+    });
+
+    const stamp = now.toISOString().slice(0, 16).replace(/[:T]/g, "-");
+    doc.save(`credenciamento-dgsci-${stamp}.pdf`);
+  }
+
 
   return (
     <div className="min-h-screen bg-background">
