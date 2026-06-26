@@ -77,14 +77,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
+      { title: "CREDENCIAMENTO SEMINÁRIO DGSCI" },
+      { name: "description", content: "SEMINÁRIO DE SEG CONTRA INCÊNDIO E EMERGÊNCIAS" },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { property: "og:title", content: "CREDENCIAMENTO SEMINÁRIO DGSCI" },
+      { property: "og:description", content: "SEMINÁRIO DE SEG CONTRA INCÊNDIO E EMERGÊNCIAS" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "twitter:site", content: "@Lovable" },
+      { name: "twitter:title", content: "CREDENCIAMENTO SEMINÁRIO DGSCI" },
+      { name: "twitter:description", content: "SEMINÁRIO DE SEG CONTRA INCÊNDIO E EMERGÊNCIAS" },
+      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/477b9599-a28d-4dea-bf4c-abc6033c5d36/id-preview-2747eb36--c2c5d423-728a-4618-b0bf-aa60aa4bde2d.lovable.app-1782478630928.png" },
+      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/477b9599-a28d-4dea-bf4c-abc6033c5d36/id-preview-2747eb36--c2c5d423-728a-4618-b0bf-aa60aa4bde2d.lovable.app-1782478630928.png" },
     ],
     links: [
       {
