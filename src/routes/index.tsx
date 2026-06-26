@@ -1,29 +1,247 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Search, CheckCircle2, Circle, Users, UserCheck } from "lucide-react";
+import { toast } from "sonner";
+import { Toaster } from "@/components/ui/sonner";
+
+type Attendee = {
+  id: string;
+  name: string;
+  checked_in: boolean;
+  checked_in_at: string | null;
+};
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Your App" },
-      { name: "description", content: "Replace this with a one-sentence description of your app." },
-      { property: "og:title", content: "Your App" },
-      { property: "og:description", content: "Replace this with a one-sentence description of your app." },
+      { title: "Credenciamento DGSCI" },
+      { name: "description", content: "Sistema de credenciamento e check-in do seminário DGSCI." },
     ],
   }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
+function normalize(s: string) {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
 function Index() {
+  const [attendees, setAttendees] = useState<Attendee[]>([]);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [pendingUncheck, setPendingUncheck] = useState<Attendee | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    supabase
+      .from("attendees")
+      .select("*")
+      .order("name", { ascending: true })
+      .then(({ data, error }) => {
+        if (!mounted) return;
+        if (error) toast.error("Erro ao carregar lista");
+        else setAttendees(data as Attendee[]);
+        setLoading(false);
+      });
+
+    const channel = supabase
+      .channel("attendees-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "attendees" },
+        (payload) => {
+          setAttendees((prev) => {
+            if (payload.eventType === "UPDATE") {
+              return prev.map((a) =>
+                a.id === (payload.new as Attendee).id ? (payload.new as Attendee) : a,
+              );
+            }
+            if (payload.eventType === "INSERT") {
+              const n = payload.new as Attendee;
+              if (prev.some((a) => a.id === n.id)) return prev;
+              return [...prev, n].sort((a, b) => a.name.localeCompare(b.name, "pt"));
+            }
+            if (payload.eventType === "DELETE") {
+              return prev.filter((a) => a.id !== (payload.old as Attendee).id);
+            }
+            return prev;
+          });
+        },
+      )
+      .subscribe();
+
+    return () => {
+      mounted = false;
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = normalize(search.trim());
+    if (!q) return attendees;
+    return attendees.filter((a) => normalize(a.name).includes(q));
+  }, [attendees, search]);
+
+  const checkedCount = attendees.filter((a) => a.checked_in).length;
+  const total = attendees.length;
+
+  async function setCheckin(att: Attendee, checked: boolean) {
+    // optimistic
+    setAttendees((prev) =>
+      prev.map((a) =>
+        a.id === att.id
+          ? { ...a, checked_in: checked, checked_in_at: checked ? new Date().toISOString() : null }
+          : a,
+      ),
+    );
+    const { error } = await supabase
+      .from("attendees")
+      .update({
+        checked_in: checked,
+        checked_in_at: checked ? new Date().toISOString() : null,
+      })
+      .eq("id", att.id);
+    if (error) {
+      toast.error("Falha ao atualizar. Tente novamente.");
+      // revert
+      setAttendees((prev) => prev.map((a) => (a.id === att.id ? att : a)));
+    } else {
+      toast.success(checked ? `Check-in: ${att.name}` : `Check-in desfeito: ${att.name}`);
+    }
+  }
+
+  function handleToggle(att: Attendee) {
+    if (att.checked_in) {
+      setPendingUncheck(att);
+    } else {
+      setCheckin(att, true);
+    }
+  }
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="min-h-screen bg-background">
+      <Toaster position="top-center" richColors />
+      <header className="sticky top-0 z-10 border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/75">
+        <div className="mx-auto max-w-3xl px-4 py-4">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h1 className="text-xl font-bold tracking-tight">Credenciamento DGSCI</h1>
+              <p className="text-xs text-muted-foreground">Seminário — entrada do evento</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary" className="gap-1.5">
+                <Users className="h-3.5 w-3.5" /> {total}
+              </Badge>
+              <Badge className="gap-1.5 bg-emerald-600 hover:bg-emerald-600">
+                <UserCheck className="h-3.5 w-3.5" /> {checkedCount}
+              </Badge>
+            </div>
+          </div>
+          <div className="relative mt-3">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              autoFocus
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Pesquisar nome..."
+              className="h-12 pl-9 text-base"
+            />
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-3xl px-4 py-4">
+        {loading ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">Carregando...</p>
+        ) : filtered.length === 0 ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            Nenhum participante encontrado.
+          </p>
+        ) : (
+          <ul className="divide-y rounded-lg border bg-card">
+            {filtered.map((a) => (
+              <li key={a.id}>
+                <button
+                  onClick={() => handleToggle(a)}
+                  className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent ${
+                    a.checked_in ? "bg-emerald-50 dark:bg-emerald-950/30" : ""
+                  }`}
+                >
+                  {a.checked_in ? (
+                    <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600" />
+                  ) : (
+                    <Circle className="h-6 w-6 shrink-0 text-muted-foreground" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={`truncate font-medium ${
+                        a.checked_in ? "text-emerald-900 dark:text-emerald-200" : ""
+                      }`}
+                    >
+                      {a.name}
+                    </p>
+                    {a.checked_in && a.checked_in_at && (
+                      <p className="text-xs text-emerald-700/80 dark:text-emerald-300/70">
+                        Check-in às{" "}
+                        {new Date(a.checked_in_at).toLocaleTimeString("pt-BR", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                    )}
+                  </div>
+                  <Badge
+                    variant={a.checked_in ? "default" : "outline"}
+                    className={a.checked_in ? "bg-emerald-600 hover:bg-emerald-600" : ""}
+                  >
+                    {a.checked_in ? "Presente" : "Pendente"}
+                  </Badge>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+
+      <AlertDialog
+        open={!!pendingUncheck}
+        onOpenChange={(o) => !o && setPendingUncheck(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Desfazer check-in?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja remover o check-in de{" "}
+              <strong>{pendingUncheck?.name}</strong>?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingUncheck) setCheckin(pendingUncheck, false);
+                setPendingUncheck(null);
+              }}
+            >
+              Sim, desfazer
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
