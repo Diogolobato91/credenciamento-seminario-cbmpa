@@ -14,9 +14,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Search, CheckCircle2, Circle, Users, UserCheck } from "lucide-react";
+import { Search, CheckCircle2, Circle, Users, UserCheck, Download } from "lucide-react";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 
 type Attendee = {
   id: string;
@@ -131,6 +133,54 @@ function Index() {
       setCheckin(att, true);
     }
   }
+  function handleDownloadPdf() {
+    const sorted = [...attendees].sort((a, b) => a.name.localeCompare(b.name, "pt"));
+    const presentes = sorted.filter((a) => a.checked_in);
+    const ausentes = sorted.filter((a) => !a.checked_in);
+
+    const doc = new jsPDF();
+    const now = new Date();
+    const dateStr = now.toLocaleString("pt-BR");
+
+    doc.setFontSize(16);
+    doc.text("Credenciamento DGSCI - Relatório", 14, 16);
+    doc.setFontSize(10);
+    doc.text(`Gerado em: ${dateStr}`, 14, 23);
+    doc.text(
+      `Total: ${attendees.length}  |  Presentes: ${presentes.length}  |  Ausentes: ${ausentes.length}`,
+      14,
+      29,
+    );
+
+    autoTable(doc, {
+      startY: 35,
+      head: [[`Presentes (${presentes.length})`, "Horário do Check-in"]],
+      body: presentes.map((a) => [
+        a.name,
+        a.checked_in_at
+          ? new Date(a.checked_in_at).toLocaleString("pt-BR", {
+              day: "2-digit",
+              month: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : "—",
+      ]),
+      headStyles: { fillColor: [22, 163, 74] },
+      styles: { fontSize: 9 },
+    });
+
+    autoTable(doc, {
+      head: [[`Ausentes (${ausentes.length})`]],
+      body: ausentes.map((a) => [a.name]),
+      headStyles: { fillColor: [120, 120, 120] },
+      styles: { fontSize: 9 },
+    });
+
+    const stamp = now.toISOString().slice(0, 16).replace(/[:T]/g, "-");
+    doc.save(`credenciamento-dgsci-${stamp}.pdf`);
+  }
+
 
   return (
     <div className="min-h-screen bg-background">
@@ -149,6 +199,16 @@ function Index() {
               <Badge className="gap-1.5 bg-emerald-600 hover:bg-emerald-600">
                 <UserCheck className="h-3.5 w-3.5" /> {checkedCount}
               </Badge>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadPdf}
+                className="gap-1.5"
+                title="Baixar relatório em PDF"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">PDF</span>
+              </Button>
             </div>
           </div>
           <div className="relative mt-3">
