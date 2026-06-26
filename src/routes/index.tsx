@@ -199,6 +199,16 @@ function Index() {
               <Badge className="gap-1.5 bg-emerald-600 hover:bg-emerald-600">
                 <UserCheck className="h-3.5 w-3.5" /> {checkedCount}
               </Badge>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadPdf}
+                className="gap-1.5"
+                title="Baixar relatório em PDF"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">PDF</span>
+              </Button>
             </div>
           </div>
           <div className="relative mt-3">
