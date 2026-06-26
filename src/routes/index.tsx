@@ -14,9 +14,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Search, CheckCircle2, Circle, Users, UserCheck } from "lucide-react";
+import { Search, CheckCircle2, Circle, Users, UserCheck, Download } from "lucide-react";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 
 type Attendee = {
   id: string;
