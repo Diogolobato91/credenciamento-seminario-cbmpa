@@ -1,0 +1,1 @@
+ALTER TABLE public.attendees ADD COLUMN IF NOT EXISTS cpf TEXT;

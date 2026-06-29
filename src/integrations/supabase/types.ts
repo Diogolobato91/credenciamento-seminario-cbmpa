@@ -18,6 +18,7 @@ export type Database = {
         Row: {
           checked_in: boolean
           checked_in_at: string | null
+          cpf: string | null
           created_at: string
           id: string
           name: string
@@ -25,6 +26,7 @@ export type Database = {
         Insert: {
           checked_in?: boolean
           checked_in_at?: string | null
+          cpf?: string | null
           created_at?: string
           id?: string
           name: string
@@ -32,6 +34,7 @@ export type Database = {
         Update: {
           checked_in?: boolean
           checked_in_at?: string | null
+          cpf?: string | null
           created_at?: string
           id?: string
           name?: string
