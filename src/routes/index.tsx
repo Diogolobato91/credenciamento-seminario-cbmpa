@@ -14,7 +14,16 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Search, CheckCircle2, Circle, Users, UserCheck, Download } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Search, CheckCircle2, Circle, Users, UserCheck, Download, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import jsPDF from "jspdf";
@@ -23,6 +32,7 @@ import autoTable from "jspdf-autotable";
 type Attendee = {
   id: string;
   name: string;
+  cpf: string | null;
   checked_in: boolean;
   checked_in_at: string | null;
 };
@@ -41,11 +51,23 @@ function normalize(s: string) {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
+function formatCpf(value: string) {
+  const digits = value.replace(/\D/g, "").slice(0, 11);
+  return digits
+    .replace(/(\d{3})(\d)/, "$1.$2")
+    .replace(/(\d{3})(\d)/, "$1.$2")
+    .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
+}
+
 function Index() {
   const [attendees, setAttendees] = useState<Attendee[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [pendingUncheck, setPendingUncheck] = useState<Attendee | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newCpf, setNewCpf] = useState("");
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -95,14 +117,18 @@ function Index() {
   const filtered = useMemo(() => {
     const q = normalize(search.trim());
     if (!q) return attendees;
-    return attendees.filter((a) => normalize(a.name).includes(q));
+    const qDigits = q.replace(/\D/g, "");
+    return attendees.filter((a) => {
+      if (normalize(a.name).includes(q)) return true;
+      if (qDigits && a.cpf && a.cpf.replace(/\D/g, "").includes(qDigits)) return true;
+      return false;
+    });
   }, [attendees, search]);
 
   const checkedCount = attendees.filter((a) => a.checked_in).length;
   const total = attendees.length;
 
   async function setCheckin(att: Attendee, checked: boolean) {
-    // optimistic
     setAttendees((prev) =>
       prev.map((a) =>
         a.id === att.id
@@ -119,7 +145,6 @@ function Index() {
       .eq("id", att.id);
     if (error) {
       toast.error("Falha ao atualizar. Tente novamente.");
-      // revert
       setAttendees((prev) => prev.map((a) => (a.id === att.id ? att : a)));
     } else {
       toast.success(checked ? `Check-in: ${att.name}` : `Check-in desfeito: ${att.name}`);
@@ -133,6 +158,42 @@ function Index() {
       setCheckin(att, true);
     }
   }
+
+  async function handleAddPerson() {
+    const name = newName.trim();
+    const cpfDigits = newCpf.replace(/\D/g, "");
+    if (!name) {
+      toast.error("Informe o nome.");
+      return;
+    }
+    if (cpfDigits && cpfDigits.length !== 11) {
+      toast.error("CPF deve ter 11 dígitos.");
+      return;
+    }
+    setAdding(true);
+    const { data, error } = await supabase
+      .from("attendees")
+      .insert({ name, cpf: cpfDigits ? formatCpf(cpfDigits) : null })
+      .select()
+      .single();
+    setAdding(false);
+    if (error) {
+      toast.error("Falha ao cadastrar.");
+      return;
+    }
+    if (data) {
+      setAttendees((prev) =>
+        prev.some((a) => a.id === (data as Attendee).id)
+          ? prev
+          : [...prev, data as Attendee].sort((a, b) => a.name.localeCompare(b.name, "pt")),
+      );
+    }
+    toast.success(`Cadastrado: ${name}`);
+    setNewName("");
+    setNewCpf("");
+    setAddOpen(false);
+  }
+
   function handleDownloadPdf() {
     const sorted = [...attendees].sort((a, b) => a.name.localeCompare(b.name, "pt"));
     const presentes = sorted.filter((a) => a.checked_in);
@@ -154,9 +215,10 @@ function Index() {
 
     autoTable(doc, {
       startY: 35,
-      head: [[`Presentes (${presentes.length})`, "Horário do Check-in"]],
+      head: [[`Presentes (${presentes.length})`, "CPF", "Horário do Check-in"]],
       body: presentes.map((a) => [
         a.name,
+        a.cpf ?? "—",
         a.checked_in_at
           ? new Date(a.checked_in_at).toLocaleString("pt-BR", {
               day: "2-digit",
@@ -171,8 +233,8 @@ function Index() {
     });
 
     autoTable(doc, {
-      head: [[`Ausentes (${ausentes.length})`]],
-      body: ausentes.map((a) => [a.name]),
+      head: [[`Ausentes (${ausentes.length})`, "CPF"]],
+      body: ausentes.map((a) => [a.name, a.cpf ?? "—"]),
       headStyles: { fillColor: [120, 120, 120] },
       styles: { fontSize: 9 },
     });
@@ -180,7 +242,6 @@ function Index() {
     const stamp = now.toISOString().slice(0, 16).replace(/[:T]/g, "-");
     doc.save(`credenciamento-dgsci-${stamp}.pdf`);
   }
-
 
   return (
     <div className="min-h-screen bg-background">
@@ -200,6 +261,16 @@ function Index() {
                 <UserCheck className="h-3.5 w-3.5" /> {checkedCount}
               </Badge>
               <Button
+                variant="default"
+                size="sm"
+                onClick={() => setAddOpen(true)}
+                className="gap-1.5"
+                title="Cadastrar pessoa"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Cadastrar</span>
+              </Button>
+              <Button
                 variant="outline"
                 size="sm"
                 onClick={handleDownloadPdf}
@@ -217,7 +288,7 @@ function Index() {
               autoFocus
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Pesquisar nome..."
+              placeholder="Pesquisar nome ou CPF..."
               className="h-12 pl-9 text-base"
             />
           </div>
@@ -254,6 +325,9 @@ function Index() {
                     >
                       {a.name}
                     </p>
+                    {a.cpf && (
+                      <p className="text-xs text-muted-foreground">CPF: {a.cpf}</p>
+                    )}
                     {a.checked_in && a.checked_in_at && (
                       <p className="text-xs text-emerald-700/80 dark:text-emerald-300/70">
                         Check-in às{" "}
@@ -276,6 +350,47 @@ function Index() {
           </ul>
         )}
       </main>
+
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cadastrar pessoa</DialogTitle>
+            <DialogDescription>
+              Adicione um novo participante à lista de credenciamento.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="new-name">Nome completo</Label>
+              <Input
+                id="new-name"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="Nome do participante"
+                autoFocus
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="new-cpf">CPF</Label>
+              <Input
+                id="new-cpf"
+                value={newCpf}
+                onChange={(e) => setNewCpf(formatCpf(e.target.value))}
+                placeholder="000.000.000-00"
+                inputMode="numeric"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)} disabled={adding}>
+              Cancelar
+            </Button>
+            <Button onClick={handleAddPerson} disabled={adding}>
+              {adding ? "Cadastrando..." : "Cadastrar"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog
         open={!!pendingUncheck}
